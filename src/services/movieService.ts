@@ -1,8 +1,6 @@
 import axios from "axios";
 import type { Movie } from "../types/movie";
 
-
-console.log(import.meta.env);
 const instance = axios.create({
   baseURL: import.meta.env.VITE_TMDB_API_URL,
   headers: {
@@ -10,18 +8,26 @@ const instance = axios.create({
   },
 });
 
+// Обновляем интерфейс ответа от API: теперь нам нужны и результаты, и общее количество страниц
 interface FetchMoviesResponse {
   results: Movie[];
+  total_pages: number;
 }
 
-// Функция поиска фильмов по ключевому слову
-export const fetchMovies = async (query: string): Promise<Movie[]> => {
+// Изменяем функцию: теперь она принимает объект параметров с query и page
+export const fetchMovies = async (
+  query: string,
+  page: number = 1
+): Promise<FetchMoviesResponse> => {
   const response = await instance.get<FetchMoviesResponse>("/search/movie", {
     params: {
       query,
+      page, // Передаем номер страницы в API
       include_adult: false,
       language: "en-US",
     },
   });
-  return response.data.results;
+  
+  // Возвращаем весь объект данных, чтобы в компоненте иметь доступ к total_pages
+  return response.data;
 };

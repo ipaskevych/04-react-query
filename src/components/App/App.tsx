@@ -1,48 +1,55 @@
 import { useState } from "react";
-import { Toaster } from "react-hot-toast";
-import toast from "react-hot-toast";
+import { Toaster, toast } from "react-hot-toast";
+import { useQuery, keepPreviousData } from "@tanstack/react-query";
+import ReactPaginate from "react-paginate";
+
 import SearchBar from "../SearchBar/SearchBar";
 import MovieGrid from "../MovieGrid/MovieGrid";
 import Loader from "../Loader/Loader";
 import ErrorMessage from "../ErrorMessage/ErrorMessage";
 import MovieModal from "../MovieModal/MovieModal";
+
 import { fetchMovies } from "../../services/movieService";
 import type { Movie } from "../../types/movie";
 import css from "./App.module.css";
 
+// Фикс для типизации react-paginate в Vite/TS
+const Paginate = (ReactPaginate as any).default || ReactPaginate;
+
 export default function App() {
-  const [movies, setMovies] = useState<Movie[]>([]);
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [isError, setIsError] = useState<boolean>(false);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [page, setPage] = useState<number>(1);
   const [selectedMovie, setSelectedMovie] = useState<Movie | null>(null);
 
-  const handleSearch = async (query: string) => {
-    try {
-      setIsLoading(true);
-      setIsError(false);
-      setMovies([]); // Очищаем прошлые фильмы перед новым поиском
+  // Используем React Query v5 с поддержкой сохранения старых данных при пагинации
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["movies", searchQuery, page],
+    queryFn: () => fetchMovies(searchQuery, page),
+    enabled: searchQuery !== "", // Запрос не пойдет, пока строка поиска пустая
+    placeholderData: keepPreviousData, // В v5 пишется именно так вместо keepPreviousData: true
+  });
 
-      const data = await fetchMovies(query);
-
-      if (data.length === 0) {
-        toast.error("No movies found for your request.");
-        return;
-      }
-
-      setMovies(data);
-    } catch (error) {
-      console.error(error);
-      setIsError(true);
-    } finally {
-      setIsLoading(false);
+  const handleSearch = (query: string) => {
+    if (query.trim() === "") {
+      toast.error("Please enter a search term.");
+      return;
     }
+    setSearchQuery(query);
+    setPage(1); // При новом поиске сбрасываем на 1 страницу
   };
+
+  const handlePageClick = (selectedItem: { selected: number }) => {
+    setPage(selectedItem.selected + 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const movies = data?.results || [];
+  const totalPages = data?.total_pages || 0;
 
   return (
     <div className={css.container}>
-      {/* Компонент для всплывающих уведомлений react-hot-toast */}
       <Toaster position="top-right" reverseOrder={false} />
-
+      
       <SearchBar onSubmit={handleSearch} />
 
       {isError && <ErrorMessage />}
@@ -53,7 +60,21 @@ export default function App() {
 
       {isLoading && <Loader />}
 
-      {/* Модальное окно откроется только если выбран фильм */}
+      {/* Рендерим пагинацию только если страниц больше 1 */}
+      {totalPages > 1 && (
+        <Paginate
+          pageCount={totalPages}
+          pageRangeDisplayed={3}
+          marginPagesDisplayed={1}
+          onPageChange={handlePageClick}
+          forcePage={page - 1}
+          containerClassName={css.pagination}
+          activeClassName={css.active}
+          nextLabel="next >"
+          previousLabel="< previous"
+        />
+      )}
+
       {selectedMovie && (
         <MovieModal
           movie={selectedMovie}
