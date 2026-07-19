@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Toaster, toast } from "react-hot-toast";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import ReactPaginate from "react-paginate";
@@ -25,10 +25,19 @@ export default function App() {
   const { data, isLoading, isError } = useQuery({
     queryKey: ["movies", searchQuery, page],
     queryFn: () => fetchMovies(searchQuery, page),
-    enabled: searchQuery !== "", // Запрос не пойдет, пока строка поиска пустая
-    placeholderData: keepPreviousData, // В v5 пишется именно так вместо keepPreviousData: true
+    enabled: searchQuery !== "",
+    placeholderData: keepPreviousData, 
   });
 
+   const movies = data?.results || [];
+  const totalPages = data?.total_pages || 0;
+
+useEffect(() => {
+  // Если поиск выполнялся, загрузка завершена, а массив фильмов пустой
+  if (searchQuery && !isLoading && movies.length === 0) {
+    toast.error("No movies found for your request.", { id: "no-movies" });
+  }
+}, [searchQuery, isLoading, movies.length]);
   const handleSearch = (query: string) => {
     if (query.trim() === "") {
       toast.error("Please enter a search term.");
@@ -43,8 +52,7 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const movies = data?.results || [];
-  const totalPages = data?.total_pages || 0;
+ 
 
   return (
     <div className={css.container}>
